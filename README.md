@@ -33,6 +33,13 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .            # core: tab → GP, quality gate, local sources
 pip install -e ".[audio]"   # adds librosa/soundfile for rhythm refinement
+pip install -e ".[ai]"      # adds anthropic SDK for --ai vision parsing
+```
+
+For screenshot OCR (non-AI path), install `tesseract` separately. On macOS/Homebrew:
+
+```bash
+brew install tesseract
 ```
 
 On macOS with Homebrew Python, `pip` may refuse to install into the system
@@ -52,8 +59,35 @@ gpforge fetch "Audio Demo" --library ./library
 # keep an existing GP if it passes the quality gate
 gpforge fetch "Some Song" --library ./library
 
-# enable network adapters (MusicBrainz + any online sources you implement)
-gpforge fetch "artist - title" --online
+# enable MusicBrainz resolution, online search/import, and preview-audio lookup
+gpforge fetch "artist - title" --online --search-limit 5
+
+# discovery-only web search: return GP/tab links for review, don't fetch them
+gpforge search "artist - title" --online --kind all
+
+# search and download the first result into your library
+gpforge search "artist - title" --online --kind gp --download-first --library ./library
+
+# dedicated download mode: search, show matches, then import result 1 into the library
+gpforge download "artist - title" --online --kind all --result-index 1 --library ./library
+
+# direct download mode: import a known GP/tab URL into the library without searching
+gpforge download "https://example.com/path/to/file-or-download-url" --library ./library
+
+# screenshot mode: OCR path (ASCII tab) or geometric fallback (rendered tab)
+gpforge image ./shots/tab-1.png ./shots/tab-2.png \
+  --title "Song" --artist "Artist" --ocr-out ./output/tab.txt
+
+# screenshot mode: AI vision path — send images to Claude, get structured notes back
+# requires ANTHROPIC_API_KEY and: pip install -e ".[ai]"
+gpforge image ./shots/tab-1.png ./shots/tab-2.png \
+  --title "Song" --artist "Artist" --ai
+
+# debug overlay: write annotated PNGs + JSON dumps for the geometric parser
+gpforge image ./shots/tab-1.png --title "Song" --debug-dir ./output/debug
+
+# print review-only links automatically if fetch fails to find a usable GP/tab
+gpforge fetch "artist - title" --online --search-web
 
 # optional guitar separation before refinement (needs demucs/torch)
 gpforge fetch "Audio Demo" --demucs
@@ -78,16 +112,32 @@ its own gate until refined — that's the intended behavior.)
 ## What's real vs. stubbed
 
 - **Fully working, offline:** tab parser, GP writer (.gp5), quality gate, local
-  library adapter, SQLite cache, audio rhythm refinement (with `[audio]`).
-- **Network-gated:** MusicBrainz resolver (open API; falls back gracefully).
-- **Stubbed with a clear interface:** online GP/tab/audio adapters in
-  `gpforge/sources/online.py`. Implement `_fetch_candidates` against whatever
-  permitted source you choose; the orchestrator treats remote and local
-  candidates identically.
+  library adapter, SQLite cache, audio rhythm refinement (with `[audio]`), and
+  screenshot import: ASCII-tab OCR first (needs `tesseract`), then a geometric
+  rendered-tab fallback, or Claude vision via `--ai` (needs `ANTHROPIC_API_KEY`).
+  The geometric parser includes per-note confidence scoring, a three-tier gate
+  (high/medium/low), and debug overlay export (`--debug-dir`).
+- **Network-gated:** MusicBrainz resolver with alternative suggestions, online
+  GP search/import, tab search/import, and an iTunes preview-audio adapter for
+  rhythm refinement when a preview clip is available.
+- **Working online path:** `fetch --online` resolves the song name, searches for
+  Guitar Pro files first, rejects unusable downloads, then falls back to plain
+  text tabs and builds a `.gp5` when it finds a usable source.
+- **Search and download commands:** `gpforge search` prints candidate links, and
+  `gpforge download` or `gpforge search --download-first` imports the first
+  usable GP/tab result into your library.
 
 ## Known limitations (honest list)
 
 - ASCII tabs don't encode rhythm; without audio, durations are placeholders.
+- Screenshot import works best on clean tab screenshots. It can handle both
+  ASCII tab text and rendered six-line tab graphics, but it is still not a full
+  sheet-music or generic video-frame transcription system.
+- `--online` depends on public search results and page formats outside the repo.
+  Right now the reliable path is: direct GP file, GP page with a real download
+  link, or a tab page that exposes plain text or a direct `.txt` asset.
+- `gpforge search` is still useful as a review step because some sites return
+  pages we can inspect but not import automatically.
 - Audio refinement v1 maps onsets to beats *in order* and quantizes intervals.
   The marked upgrade is to synthesize the tab to MIDI and DTW-align it — more
   robust to extra/missing onsets and tempo drift.
@@ -100,18 +150,23 @@ its own gate until refined — that's the intended behavior.)
 
 ```
 gpforge/
-  cli.py            orchestrator (fetch / history)
+  cli.py            orchestrator (fetch / image / history / search / download)
   resolve.py        query → ResolvedSong
   models.py         dataclasses (Piece, BeatEv, NoteEv, Candidate, ...)
+  ocr.py            screenshot OCR → ASCII tab text
+  rendered_tab.py   geometric rendered-tab parser → Piece (+ confidence scoring + debug overlays)
+  vision.py         Claude vision parser → Piece (--ai flag)
   tabparse.py       ASCII tab → Piece
   gpwrite.py        Piece → .gp5  (verified PyGuitarPro recipe)
   scoring.py        GP quality gate
   cache.py          SQLite cache
   sources/
     base.py         SourceAdapter interface
-    local_files.py  offline library adapter (works)
+    local_files.py  offline library adapter
     online.py       MusicBrainz resolver + network-gated adapter stubs
   audio/
     refine.py       Mode-1 rhythm refinement (librosa; optional)
 library/            sample tabs + synthesized demo audio
+docs/               feature specs
+tests/              unit tests
 ```

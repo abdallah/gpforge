@@ -1,0 +1,34 @@
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Python
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+*.egg
+
+# Runtime / personal data
+*.db
+output/
+
+# Personal library additions (copyrighted content)
+library/*.gpx
+library/*.gp5
+library/bon-jovi-*
+library/la-gitane*
+library/Angelo*
+
+# Test fixtures with copyrighted content
+tests/shots/
+
+# IDE / AI tooling (local only)
+.claude/
+.kiro/
+
+# OpenSpec planning history (internal)
+openspec/changes/

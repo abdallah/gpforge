@@ -24,6 +24,8 @@ class ResolvedSong:
     duration_s: Optional[float] = None   # recording length, if known
     mbid: Optional[str] = None           # MusicBrainz recording id, if resolved
     source: str = "input"                # where the identity came from
+    alternatives: List[str] = field(default_factory=list)
+    corrected_from: Optional[str] = None
 
     @property
     def label(self) -> str:
@@ -44,6 +46,16 @@ class Candidate:
     def __repr__(self) -> str:  # pragma: no cover - cosmetic
         loc = self.path or self.url or "<inline>"
         return f"Candidate({self.kind}, {self.source_name}, conf={self.confidence:.2f}, {loc})"
+
+
+@dataclass
+class SearchResult:
+    title: str
+    url: str
+    snippet: Optional[str] = None
+    source_name: str = "web_search"
+    confidence: float = 0.0
+    kind: str = "web"
 
 
 @dataclass

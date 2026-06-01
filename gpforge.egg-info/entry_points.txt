@@ -1,2 +1,0 @@
-[console_scripts]
-gpforge = gpforge.cli:main
